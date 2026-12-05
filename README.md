@@ -8,7 +8,7 @@
 
 ## ✨ Features
 
-- 🧭 **Toolbar button** — click the extension icon or press `Ctrl+Shift+T`
+- 🧭 **Toolbar button** — click the extension icon or use the shortcut shown in cpdown settings
 - 🎬 **YouTube subtitles** — copy the current video's transcript as Markdown
 - 🖱️ **YouTube link right-click menu** — right-click a YouTube link → **Copy subtitles**
 - ✕ **X.com / Twitter right-click menu** — right-click an X.com page → **Copy X.com Markdown**
@@ -25,7 +25,7 @@
 ### Copy the current webpage
 
 1. Open any regular webpage.
-2. Click the **cpdown** toolbar icon or press `Ctrl+Shift+T`.
+2. Click the **cpdown** toolbar icon or use the shortcut shown in cpdown settings.
 3. Use the toast buttons:
    - **Copy** — copy Markdown to clipboard
    - **Save .md** — save Markdown as a file
@@ -46,14 +46,14 @@ Current limitation: code-heavy X.com articles may not preserve perfect code inde
 
 1. Open a YouTube video.
 2. Click the **cpdown** toolbar icon.
-3. cpdown extracts the transcript using a hidden-tab flow for stable results.
+3. cpdown reads caption tracks from the already-open YouTube page and fetches the transcript there. It does not open or switch tabs.
 4. A toast appears in the top-right corner with token count, **Copy**, and **Save .md**.
 
 ### Copy YouTube subtitles from a link
 
 1. Right-click any YouTube link (`youtube.com` or `youtu.be`).
 2. Select **Copy subtitles**.
-3. cpdown opens the video in a hidden tab, extracts the transcript, closes the hidden tab, and shows the result on the original page.
+3. If the target video is not already open, cpdown uses a temporary background tab for this link-only flow. It stays in the background and closes after extraction.
 
 ---
 
@@ -68,19 +68,29 @@ Current limitation: code-heavy X.com articles may not preserve perfect code inde
 
 ---
 
-## 🛠️ Build
+## 🛠️ Install for testing
 
-Built with [WXT](https://wxt.dev) + React.
+The repository currently contains the unpacked extension files. It does not include `package.json`, a lockfile, or a reproducible build script, so `npm install` / `npm run build` are not available.
 
-```bash
-npm install
-npm run dev    # development
-npm run build  # production
-```
+1. Open `chrome://extensions`.
+2. Enable **Developer mode**.
+3. Click **Load unpacked** and select this folder.
+4. After changing extension files, click **Reload** on the cpdown card.
 
 ---
 
 ## 🧾 Changelog
+
+### v1.14.0
+
+- **Redesign:** compact Russian settings page with collapsible prompt editors and automatic saving.
+- **Fix:** current-video YouTube extraction runs in the already-open tab. It fetches the caption track first and asks the player for a PoToken only if YouTube returns an empty response.
+- **Fix:** YouTube link extraction keeps its temporary tab in the background; no tab switching is required.
+- **Fix:** YouTube video ID parsing supports watch, Shorts, live, embed, and youtu.be URLs.
+- **Change:** prompt templates, AI sites, and cleanup phrases now come from one shared configuration file.
+- **Performance:** the 2.6 MB page parser is injected only when the user requests page copying.
+- **Privacy:** removed full-page HTML logging.
+- **Fix:** Defuddle uses one canonical storage key with migration from the old typo; the shortcut was changed and is displayed in settings.
 
 ### v1.13.2
 
@@ -182,4 +192,4 @@ npm run build  # production
 
 ## 📦 Current version
 
-**v1.13.2**
+**v1.14.0**

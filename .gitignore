@@ -9,6 +9,9 @@ Thumbs.db
 
 # Dependencies / build caches
 node_modules/
+.output/
+.wxt/
+dist/
 .cache/
 .temp/
 .tmp/

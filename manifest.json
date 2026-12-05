@@ -8,13 +8,13 @@
       "copy-as-markdown": {
          "description": "Copy current page as clean markdown",
          "suggested_key": {
-            "default": "Ctrl+Shift+T",
-            "mac": "Ctrl+T"
+            "default": "Ctrl+Shift+Y",
+            "mac": "Command+Shift+Y"
          }
       }
    },
    "content_scripts": [ {
-      "js": [ "content-scripts/toast-overlay.js", "content-scripts/content.js", "content-scripts/save-selection.js" ],
+      "js": [ "shared-config.js", "content-scripts/toast-overlay.js", "content-scripts/save-selection.js" ],
       "matches": [ "*://*/*" ]
    }, {
       "js": [ "youtube-main-world.js" ],
@@ -39,8 +39,8 @@
    },
    "permissions": [ "activeTab", "clipboardWrite", "contextMenus", "scripting", "storage" ],
    "update_url": "https://clients2.google.com/service/update2/crx",
-   "version": "1.13.2",
-   "version_name": "1.13.2",
+   "version": "1.14.0",
+   "version_name": "1.14.0",
    "web_accessible_resources": [ {
       "matches": [ "*://*.youtube.com/*" ],
       "resources": [ "youtube-main-world.js" ]
