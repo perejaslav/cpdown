@@ -81,6 +81,12 @@ The repository currently contains the unpacked extension files. It does not incl
 
 ## 🧾 Changelog
 
+### v1.15.0
+
+- **YouTube:** simplified transcript extraction in the current tab, with direct caption-track requests and PoToken only as a fallback.
+- **YouTube:** retained background extraction for links without switching the active tab; improved timeout and native transcript-panel fallback handling.
+- **Reliability:** improved request validation and protection against stale results when navigating between videos.
+
 ### v1.14.0
 
 - **Redesign:** compact Russian settings page with collapsible prompt editors and automatic saving.
@@ -192,4 +198,4 @@ The repository currently contains the unpacked extension files. It does not incl
 
 ## 📦 Current version
 
-**v1.14.0**
+**v1.15.0**
