@@ -300,7 +300,36 @@
     return { markdown: kept.join('\n').replace(/\n{3,}/g, '\n\n').trim(), removed: removed };
   }
 
-  // Used by content.js (toolbar button / Ctrl+Shift+T) and background.js (selection menu)
+  function legacyCopy(text) {
+    var area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.cssText = 'position:fixed;left:-9999px;top:0';
+    document.documentElement.appendChild(area);
+    area.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) {}
+    area.remove();
+    return ok;
+  }
+
+  // With the toast switched off there is no Copy button, so copy right away.
+  // An error is still shown: otherwise the click would look like it worked.
+  function copySilently(payload) {
+    function fallback() {
+      if (!legacyCopy(payload.markdown)) showOverlay({ error: 'Не удалось скопировать. Кликните по странице и попробуйте ещё раз.' });
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(payload.markdown).catch(fallback);
+    } else fallback();
+  }
+
+  function deliver(payload) {
+    if (payload.silent) copySilently(payload);
+    else showOverlay(payload);
+  }
+
+  // Used by content.js (toolbar button / shortcut) and background.js (selection menu)
   window.__cpdownShowOverlay = function (payload) {
     if (payload.kind !== 'page') {
       showOverlay(payload);
@@ -309,7 +338,7 @@
     try {
       chrome.storage.sync.get(['cpdownCleanupEnabled', 'cpdownCleanupPhrases'], function (data) {
         if (data && data.cpdownCleanupEnabled === false) {
-          showOverlay(payload);
+          deliver(payload);
           return;
         }
         var phrases = data && Array.isArray(data.cpdownCleanupPhrases) ? data.cpdownCleanupPhrases : DEFAULT_CLEANUP_PHRASES;
@@ -320,10 +349,10 @@
           payload.markdown = result.markdown;
           payload.removedLines = result.removed;
         }
-        showOverlay(payload);
+        deliver(payload);
       });
     } catch (e) {
-      showOverlay(payload);
+      deliver(payload);
     }
   };
 

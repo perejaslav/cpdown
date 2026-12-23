@@ -1,7 +1,7 @@
-# HANDOFF — cpdown 1.15.0
+# HANDOFF — cpdown 1.15.1
 
 ## Текущее состояние
-- Актуальная версия: `1.15.0`, ветка `main`, тег `v1.15.0`.
+- Актуальная версия: `1.15.1`, ветка `claude/epic-cannon-lxyus4`, в `main` ещё не влита, тега нет. В `main` — `1.15.0`.
 - Уборка репозитория: история версий вынесена из README в `CHANGELOG.md` и `CHANGELOG.ru.md`. Код расширения не менялся.
 - Старые ветки на GitHub удалены. Архивное содержимое сохранено в тегах `v1.8` и `archived/*` (`archived/xcom-markdown-1.6-alpha`, `archived/xcom-markdown-extraction`, `archived/options-redesign-1.14`). На GitHub осталась одна ветка — `main`.
 
@@ -48,12 +48,11 @@
 - X.com и Raycast Confetti не проходили полный функциональный регрессионный тест.
 - Полноценная сборка из исходников не восстановлена: для этого требуется отдельное решение по WXT/source-build.
 
-## Проверка 2026-12-23 (Chrome 159)
-Код не менялся. Расширение загружено в Chrome for Testing 159.0.8154.112, прогон на локальных тестовых страницах: живые YouTube и X из облачной среды недоступны.
-
-- Работает: копирование страницы и повторный клик, Defuddle, Readability, меню Copy for AI, выделение, настройки, YouTube (PoToken, панель расшифровки, Shorts, live, `youtu.be`).
-- **Устарело: X.com.** С ноября 2026 X раскатывает новую вёрстку без `data-testid`. Встроенный в `content.js` старый Defuddle её не знает: иконка на X отдаёт кнопки, счётчики и битые ссылки, абзацы склеены, ответы теряются. Пункт меню «Copy X.com Markdown» держится на `div[lang]`; без этого атрибута тоже захватывает мусор.
-- Новые метки X: текст `article div[dir="auto"][lang]` (по другим данным `div[dir="auto"].whitespace-pre-wrap` без `lang`), цитата `[data-slot="embedded-tweet-frame"]`, статья `[data-article-part="title"]` и `[data-article-body-html]`. Посты поддержаны в `defuddle@0.19.13`, статьи — пока только в открытом PR kepano/defuddle 590.
-- Мелочь: новую панель YouTube `PAmodern_transcript_view` расширение читает, но не закрывает за собой (`getTranscriptPanel` ищет только старый `target-id`).
-- Ошибка (не от времени): при выключенной настройке «Показывать всплывашку» клик по иконке ничего не копирует и ничего не показывает.
-- Следующий шаг: починить X в `background-xcom.js` и решить, как быть с иконкой на X.
+## v1.15.1 — 2026-12-23
+- **X.com, новая вёрстка (без `data-testid`):** `collectNewPosts()` в `background-xcom.js` собирает посты, ответы, цитаты, картинки и большие статьи. Работает для меню и для иконки: `background.js` зовёт `self.cpdownExtractX` и передаёт готовый Markdown в `COPY_TEXT.markdown`. На старой вёрстке обе дороги прежние.
+- Опорные метки X: `div[dir="auto"][lang]` или `div[dir="auto"].whitespace-pre-wrap`, `[data-slot="embedded-tweet-frame"]`, `[data-href]`, `[data-article-part="title"]`, `[data-article-body-html]`. Взяты из свежих отчётов других расширений и `defuddle@0.19.13`.
+- **Всплывашка выключена:** `payload.silent` в `toast-overlay.js` — текст сразу идёт в буфер, видна только ошибка.
+- **YouTube:** `getTranscriptPanel()` знает `PAmodern_transcript_view` и закрывает её; строки из скрытой панели не считаются текущей расшифровкой.
+- Проверено в Chrome 159 на тестовых страницах: страница, повторный клик, Readability, меню AI, выделение, настройки, YouTube (токен, обе панели, Shorts, live, `youtu.be`), X (старая вёрстка, два варианта новой, статья).
+- **Не проверено:** живые YouTube и X (закрыты из облачной среды). Если X снова даст мусор, смотреть метки выше.
+- Следующий шаг: проверить на живых сайтах, затем влить в `main` и поставить тег `v1.15.1`.

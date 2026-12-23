@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.15.1
+
+- **Fix:** X.com's November 2026 redesign: the toolbar button and "Copy X.com Markdown" now copy posts, replies, quotes and long articles cleanly, without counters and broken links. The old layout keeps working as before.
+- **Fix:** with the toast switched off, the toolbar button copies to the clipboard right away instead of doing nothing.
+- **Fix:** YouTube's new transcript panel is closed after reading, and lines left in a hidden panel are no longer mistaken for the current transcript.
+
 ## v1.15.0
 
 - **YouTube:** simplified transcript extraction in the current tab, with direct caption-track requests and PoToken only as a fallback.

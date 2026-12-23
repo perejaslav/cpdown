@@ -6,6 +6,7 @@
   window.__cpdownActiveTranscriptRequestId = requestId;
 
   var expectedVideoId = videoIdFromUrl(location.href);
+  var SEGMENTS = 'ytd-transcript-segment-renderer, transcript-segment-view-model';
 
   // Step log, sent back to the background service worker console as "[cpdown] transcript steps".
   var startedAt = Date.now();
@@ -232,9 +233,12 @@
 
   function transcriptLinesFromDom() {
     var lines = [];
-    var old = document.querySelectorAll('ytd-transcript-segment-renderer .segment-text');
+    // YouTube keeps hidden panels in the page; prefer the one that is shown.
+    var panel = getTranscriptPanel();
+    var root = isPanelVisible(panel) && panel.querySelector(SEGMENTS) ? panel : document;
+    var old = root.querySelectorAll('ytd-transcript-segment-renderer .segment-text');
     for (var i = 0; i < old.length; i++) lines.push(old[i].textContent || '');
-    var items = document.querySelectorAll('transcript-segment-view-model');
+    var items = root.querySelectorAll('transcript-segment-view-model');
     for (var j = 0; j < items.length; j++) {
       var textNode = items[j].querySelector('.ytAttributedStringHost, .yt-core-attributed-string, span[role="text"]');
       if (textNode) { lines.push(textNode.textContent || ''); continue; }
@@ -252,10 +256,9 @@
   async function readTranscriptFromPage(maxPolls) {
     if (!isCurrentVideo()) return '';
     var button = findTranscriptButton();
-    var hasSegments = !!document.querySelector('ytd-transcript-segment-renderer, transcript-segment-view-model');
-    var panel = getTranscriptPanel();
-    var panelVisible = !!(panel && panel.getBoundingClientRect().height > 0 && getComputedStyle(panel).display !== 'none');
-    var isOpen = hasSegments || panelVisible || !!(button && (
+    // Segments may stay in a hidden panel, possibly from the previous video.
+    var leftovers = transcriptLinesFromDom().join('\n');
+    var isOpen = isPanelVisible(getTranscriptPanel()) || !!(button && (
       button.getAttribute('aria-expanded') === 'true' ||
       button.getAttribute('aria-pressed') === 'true' ||
       /hide transcript|скрыть расшифровку/i.test((button.getAttribute('aria-label') || '') + ' ' + button.textContent)
@@ -291,6 +294,8 @@
           if (segments.length) { result = segments.join('\n'); break; }
         }
         lines = transcriptLinesFromDom();
+        // Give the panel time to replace leftovers; the same text later is a real answer.
+        if (openedByUs && leftovers && i < 10 && lines.join('\n') === leftovers) continue;
         if (lines.length > 0 && lines.length === lastCount) break;
         lastCount = lines.length;
       }
@@ -316,7 +321,19 @@
   }
 
   function getTranscriptPanel() {
-    return document.querySelector('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-searchable-transcript"]');
+    // The classic panel, the 2026 one, or whichever panel holds the lines.
+    var panels = Array.from(document.querySelectorAll(
+      'ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-searchable-transcript"],' +
+      'ytd-engagement-panel-section-list-renderer[target-id="PAmodern_transcript_view"]'));
+    document.querySelectorAll(SEGMENTS).forEach(function (segment) {
+      var owner = segment.closest('ytd-engagement-panel-section-list-renderer');
+      if (owner && panels.indexOf(owner) === -1) panels.push(owner);
+    });
+    return panels.filter(isPanelVisible)[0] || panels[0] || null;
+  }
+
+  function isPanelVisible(panel) {
+    return !!(panel && panel.getBoundingClientRect().height > 0 && getComputedStyle(panel).display !== 'none');
   }
 
   function closeTranscriptPanel(button) {

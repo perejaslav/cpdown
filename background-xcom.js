@@ -30,9 +30,27 @@
   chrome.contextMenus.onClicked.addListener((info, tab) => {
     if (info.menuItemId !== MENU_ID || !tab?.id || !isXUrl(info.pageUrl || tab.url)) return;
 
-    chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: () => {
+    runInTab(tab.id, false);
+  });
+
+  // Used by the toolbar button (background.js). Returns Markdown for the redesigned
+  // X, or "" so that the usual page parser handles everything else.
+  self.cpdownExtractX = async (tabId, url) => {
+    if (!isXUrl(url)) return "";
+    try {
+      const [injection] = await runInTab(tabId, true);
+      return injection?.result?.markdown || "";
+    } catch (error) {
+      console.error("[cpdown] X.com extraction failed:", error);
+      return "";
+    }
+  };
+
+  function runInTab(tabId, extractOnly) {
+    return chrome.scripting.executeScript({
+      target: { tabId },
+      args: [extractOnly],
+      func: (extractOnly) => {
         const UI_LINE_PATTERNS = [
           /^(reply|replies|repost|reposts|quote|quotes|like|likes|view|views|share|bookmark|bookmarks)$/i,
           /^(follow|following|subscribe|subscribed|sign in|log in|create account|show more|show this thread)$/i,
@@ -210,6 +228,127 @@
           return blocks.sort((a, b) => b.length - a.length).slice(0, 10);
         }
 
+        // --- X redesign (November 2026): no data-testid attributes ---
+
+        const POST_TEXT_LEGACY = '[data-testid="tweetText"], [data-testid="twitterArticleRichTextView"]';
+        const EMBEDDED = '[data-slot="embedded-tweet-frame"]';
+        const STATUS_PATH = /^(?:https?:\/\/(?:www\.)?(?:x|twitter)\.com)?\/(\w{1,15})\/status\/(\d+)\/?(?:[?#]|$)/;
+
+        const isShown = (element) => element.getClientRects().length > 0;
+
+        // Matches inside the post itself, not inside a post it quotes.
+        function own(post, selector) {
+          return Array.from(post.querySelectorAll(selector)).filter((element) => {
+            const scope = element.parentElement.closest(`article, ${EMBEDDED}`);
+            return !scope || scope === post || !post.contains(scope);
+          });
+        }
+
+        function imageMarkdown(img) {
+          const src = img.getAttribute("src") || "";
+          if (!src || src.startsWith("data:")) return "";
+          const alt = (img.getAttribute("alt") || "").replace(/\s+/g, " ").replace(/[[\]]/g, "").trim();
+          return `![${alt}](${absoluteUrl(src)})`;
+        }
+
+        // nodeToMarkdown drops images, so turn emoji and pictures into text first.
+        function richText(element) {
+          const copy = element.cloneNode(true);
+          copy.querySelectorAll("img").forEach((img) => {
+            const emoji = /\/emoji\//.test(img.getAttribute("src") || "");
+            img.replaceWith(document.createTextNode(emoji ? img.getAttribute("alt") || "" : `\n\n${imageMarkdown(img)}\n\n`));
+          });
+          return normalizeSpaces(nodeToMarkdown(copy));
+        }
+
+        function statusOf(post) {
+          const hrefs = own(post, "a[href]").map((link) => link.getAttribute("href"));
+          hrefs.push(post.parentElement?.closest("[data-href]")?.getAttribute("data-href"));
+          for (const href of hrefs) {
+            const match = String(href || "").match(STATUS_PATH);
+            if (match) return { handle: match[1], id: match[2] };
+          }
+          return null;
+        }
+
+        // Post IDs encode the creation time.
+        function dateFromId(id) {
+          if (id.length < 15) return "";
+          return new Date(Number(BigInt(id) >> 22n) + 1288834974657).toISOString().slice(0, 10);
+        }
+
+        function postHeader(post, status) {
+          if (!status) return "";
+          const profile = `/${status.handle}`.toLowerCase();
+          const name = own(post, "a[href]")
+            .filter((link) => link.getAttribute("href").toLowerCase() === profile)
+            .map((link) => normalizeSpaces(link.textContent))
+            .find((text) => text && !text.startsWith("@"));
+          const author = name ? `**${name}** @${status.handle}` : `**@${status.handle}**`;
+          const url = `https://x.com/${status.handle}/status/${status.id}`;
+          return `${author} · [${dateFromId(status.id) || "link"}](${url})`;
+        }
+
+        function articleMarkdown(root) {
+          const pick = (selector) => {
+            const found = Array.from(root.querySelectorAll(selector));
+            return found.find(isShown) || found[0];
+          };
+          const body = pick("[data-article-body-html]");
+          if (!body) return "";
+          const title = normalizeSpaces(pick('[data-article-part="title"]')?.textContent);
+          return [title && `## ${title}`, richText(body)].filter(Boolean).join("\n\n");
+        }
+
+        function postMarkdown(post, quoted = false) {
+          const parts = [];
+          const textElement = own(post, 'div[dir="auto"][lang]')[0] || own(post, 'div[dir="auto"].whitespace-pre-wrap')[0];
+          if (textElement) parts.push(richText(textElement));
+          if (!quoted) parts.push(articleMarkdown(post));
+          own(post, 'img[src*="/media/"]')
+            .filter((img) => !img.closest("[data-article-part], [data-article-body-html]") && !textElement?.contains(img))
+            .forEach((img) => parts.push(imageMarkdown(img)));
+          if (!quoted) {
+            const frame = post.querySelector(EMBEDDED);
+            const inner = frame ? frame.querySelector("article") || frame : post.querySelector("article");
+            const quote = inner ? postMarkdown(inner, true) : "";
+            if (quote) parts.push(quote.split("\n").map((line) => `> ${line}`.trimEnd()).join("\n"));
+          }
+          const content = parts.filter(Boolean).join("\n\n");
+          return content ? [postHeader(post, statusOf(post)), content].filter(Boolean).join("\n\n") : "";
+        }
+
+        // Posts in page order. Empty on the old layout, which has its own code path.
+        function collectNewPosts() {
+          if (document.querySelector(POST_TEXT_LEGACY)) return [];
+          const root = document.querySelector("main") || document.body;
+          let posts = Array.from(root.querySelectorAll("article"))
+            .filter((post) => !post.parentElement.closest(`article, ${EMBEDDED}`));
+          // On a post page, a heading in the list starts "Discover more".
+          if (/\/status\/\d+/.test(location.pathname) && posts.length) {
+            const list = posts.map((post) => post.closest("li")?.parentElement).find(Boolean);
+            const items = list ? Array.from(list.children) : [];
+            const first = items.findIndex((item) => item.querySelector("article"));
+            const stop = items.findIndex((item, index) => index > first && !item.querySelector("article") && item.querySelector("h2"));
+            if (stop !== -1) posts = posts.filter((post) => !items.slice(stop).some((item) => item.contains(post)));
+          }
+          const seen = new Set();
+          const blocks = [];
+          for (const post of posts) {
+            const markdown = postMarkdown(post);
+            const key = statusOf(post)?.id || markdown;
+            if (!markdown || seen.has(key)) continue;
+            seen.add(key);
+            blocks.push(markdown);
+          }
+          // A server-rendered long read may still sit outside its post.
+          const body = document.querySelector("[data-article-body-html]");
+          if (body && !Array.from(document.querySelectorAll("[data-article-body-html]")).some((element) => posts.some((post) => post.contains(element)))) {
+            blocks.unshift(articleMarkdown(document));
+          }
+          return blocks.filter(Boolean);
+        }
+
         function authorFromUrl() {
           const first = location.pathname.split("/").filter(Boolean)[0] || "";
           return first && !["home", "explore", "notifications", "messages", "i", "settings", "search"].includes(first) ? `@${first}` : "";
@@ -251,7 +390,10 @@
           return fallbackCopy(text);
         }
 
-        const blocks = collectBlocks();
+        const newPosts = collectNewPosts();
+        if (extractOnly) return { markdown: newPosts.join("\n\n---\n\n") };
+
+        const blocks = newPosts.length ? newPosts : collectBlocks();
         if (!blocks.length) {
           showPageToast("cpdown X.com: no text blocks found", "error");
           return { ok: false, error: "No text blocks found" };
@@ -266,7 +408,7 @@
           "",
           "---",
           "",
-          blocks.join("\n\n")
+          blocks.join(newPosts.length ? "\n\n---\n\n" : "\n\n")
         ].filter(Boolean).join("\n");
 
         return copyMarkdown(markdown).then(() => {
@@ -278,5 +420,5 @@
         });
       }
     });
-  });
+  }
 })();
