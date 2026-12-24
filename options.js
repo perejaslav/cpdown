@@ -4,7 +4,7 @@
   var COPY_DEFAULTS = {
     useDefuddle: true,
     useReadability: false,
-    wrapInTripleBackticks: true,
+    wrapInTripleBackticks: false,
     showSuccessToast: true,
     showConfetti: false
   };
@@ -81,6 +81,16 @@
       save(change);
     };
   });
+
+  // ---------- source header and YouTube time marks ----------
+  var sourceSelect = $('source-format');
+  var timesBox = $('yt-timestamps');
+  storage.get(['cpdownSourceFormat', 'cpdownYtTimestamps'], function (data) {
+    sourceSelect.value = data.cpdownSourceFormat || 'text';
+    timesBox.checked = data.cpdownYtTimestamps !== false;
+  });
+  sourceSelect.onchange = function () { save({ cpdownSourceFormat: sourceSelect.value }); };
+  timesBox.onchange = function () { save({ cpdownYtTimestamps: timesBox.checked }); };
 
   // ---------- junk cleanup ----------
   var cleanupBox = $('cleanup-enabled');

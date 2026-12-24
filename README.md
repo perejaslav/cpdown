@@ -10,11 +10,13 @@
 
 - 🧭 **Toolbar button** — click the extension icon or use the shortcut shown in cpdown settings
 - 🎬 **YouTube subtitles** — copy the current video's transcript as Markdown
-- 🖱️ **YouTube link right-click menu** — right-click a YouTube link → **Copy subtitles**
-- ✕ **X.com / Twitter right-click menu** — right-click an X.com page → **Copy X.com Markdown**
+- 🖱️ **YouTube link right-click menu** — right-click a YouTube link → **Скопировать субтитры** (Copy subtitles)
+- ✕ **X.com / Twitter right-click menu** — right-click an X.com page → **Скопировать X.com в Markdown** (Copy X.com Markdown)
 - 🧼 **Readability / Defuddle** — extract clean article content from regular webpages
 - 📋 **Copy to clipboard** — copy Markdown instantly
 - 💾 **Save as `.md`** — download extracted content as a Markdown file where supported by the current flow
+- 🔗 **Source header** — page address, author and date; plain text or Obsidian properties
+- ⏱️ **YouTube time marks and chapters** — a time mark about every 30 seconds, chapters from the description
 - 🔢 **Token count** — transcript toasts show estimated token count
 - ✅ **Unified toast UI** — toolbar and context-menu flows use matching toast-style feedback
 
@@ -35,7 +37,7 @@
 1. Open an X.com / Twitter post, thread, or article-like page.
 2. Wait until the content is visible on the page.
 3. Right-click anywhere on the page.
-4. Select **Copy X.com Markdown**.
+4. Select **Скопировать X.com в Markdown**.
 5. cpdown copies the extracted Markdown directly to the clipboard and shows a toast with the number of extracted blocks.
 
 This flow reads the already-open browser page. It does **not** use the official X API and does **not** require any paid external API.
@@ -52,7 +54,7 @@ Current limitation: code-heavy X.com articles may not preserve perfect code inde
 ### Copy YouTube subtitles from a link
 
 1. Right-click any YouTube link (`youtube.com` or `youtu.be`).
-2. Select **Copy subtitles**.
+2. Select **Скопировать субтитры** (Copy subtitles).
 3. If the target video is not already open, cpdown uses a temporary background tab for this link-only flow. It stays in the background and closes after extraction.
 
 ---
@@ -87,4 +89,4 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 ## 📦 Current version
 
-**v1.16.0**
+**v1.17.0**

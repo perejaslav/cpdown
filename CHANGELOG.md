@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.17.0
+
+- **New:** page address, author and date at the top of the copied text. Plain lines, Obsidian properties or off; tracking parameters are removed from the address.
+- **New:** YouTube time marks about every 30 seconds, and chapters from the video description. Can be switched off.
+- **Fix:** saving only the selected text works again: select text, copy the page, press "Сохранить выделение" in the toast.
+- **Changed:** wrapping in ``` is off for new installs (updates keep the old behaviour). The outer fence is now longer than any fence inside, and saved files are never wrapped.
+- **Changed:** context menus and errors are in Russian, like the rest of the interface.
+
 ## v1.16.0
 
 - **New:** **GLM** button in the Copy for AI menu (opens chat.z.ai). If you changed the AI site list before, enable GLM on the options page.

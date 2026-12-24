@@ -6,7 +6,7 @@
    },
    "commands": {
       "copy-as-markdown": {
-         "description": "Copy current page as clean markdown",
+         "description": "Скопировать страницу в Markdown",
          "suggested_key": {
             "default": "Ctrl+Shift+Y",
             "mac": "Command+Shift+Y"
@@ -39,8 +39,8 @@
    },
    "permissions": [ "activeTab", "clipboardWrite", "contextMenus", "scripting", "storage" ],
    "update_url": "https://clients2.google.com/service/update2/crx",
-   "version": "1.16.0",
-   "version_name": "1.16.0",
+   "version": "1.17.0",
+   "version_name": "1.17.0",
    "web_accessible_resources": [ {
       "matches": [ "*://*.youtube.com/*" ],
       "resources": [ "youtube-main-world.js" ]

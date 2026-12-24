@@ -19,7 +19,7 @@
     if (expectedVideoId) {
       var currentVideoId = videoIdFromUrl(location.href);
       if (currentVideoId !== expectedVideoId) {
-        payload = { error: 'The YouTube video changed during extraction. Please try again.', videoId: expectedVideoId };
+        payload = { error: 'Видео сменилось во время загрузки. Попробуйте ещё раз.', videoId: expectedVideoId };
       } else if (!payload.videoId) {
         payload.videoId = expectedVideoId;
       }
@@ -66,7 +66,7 @@
       log('player response from page HTML: ' + (playerResponse ? 'found' : 'not found'));
     }
     if (!playerResponse) {
-      send({ error: 'Could not get video data from YouTube' });
+      send({ error: 'Не удалось получить данные видео от YouTube' });
       return;
     }
 
@@ -75,7 +75,7 @@
     if (!expectedVideoId) expectedVideoId = actualVideoId || '';
     log('videoId expected=' + expectedVideoId + ' actual=' + actualVideoId);
     if (expectedVideoId && actualVideoId && expectedVideoId !== actualVideoId) {
-      send({ error: 'YouTube returned stale video data. Please try again.' });
+      send({ error: 'YouTube отдал данные другого видео. Попробуйте ещё раз.' });
       return;
     }
 
@@ -86,7 +86,7 @@
       playerResponse.captions.playerCaptionsTracklistRenderer.captionTracks;
     log('caption tracks: ' + (captionTracks ? captionTracks.length : 0) + ', cached pot: ' + (pot ? 'yes' : 'no'));
 
-    var plainText = '';
+    var cues = []; // [{ start: seconds or null, text }]
 
     // Method 1: fetch the caption track directly. Ask the player for a PoToken
     // only if YouTube returns an empty track.
@@ -96,68 +96,125 @@
       log('timedtext: original audio ' + (webOrig || 'unknown'));
       var webTrack = pickTrack(captionTracks, playerResponse.captions.playerCaptionsTracklistRenderer, webOrig);
       log('timedtext: track ' + describeTrack(webTrack));
-      if (!isCurrentVideo()) { send({ error: 'The YouTube video changed during extraction.' }); return; }
+      if (!isCurrentVideo()) { send({ error: 'Видео сменилось во время загрузки.' }); return; }
       var srtUrl = cleanTrackUrl(webTrack.baseUrl) + '&fmt=srt&c=WEB' + (pot ? '&pot=' + encodeURIComponent(pot) : '');
-      plainText = await fetchTrack(srtUrl, 'timedtext');
-      if (!plainText && !pot) {
+      cues = await fetchTrack(srtUrl, 'timedtext');
+      if (!cues.length && !pot) {
         log('timedtext: empty without PoToken; asking the player for one');
-        if (!isCurrentVideo()) { send({ error: 'The YouTube video changed during extraction.' }); return; }
+        if (!isCurrentVideo()) { send({ error: 'Видео сменилось во время загрузки.' }); return; }
         var potData = null;
         try { potData = await getPlayerPot(7000); }
         catch (e) { log('player PoToken unavailable: ' + (e && e.message)); }
         pot = potData && potData.pot;
         log('player PoToken: ' + (pot ? 'received' : 'unavailable') +
           (potData && potData.note ? ' (' + potData.note + ')' : ''));
-        if (!isCurrentVideo()) { send({ error: 'The YouTube video changed during extraction.' }); return; }
-        if (pot) plainText = await fetchTrack(cleanTrackUrl(webTrack.baseUrl) + '&fmt=srt&c=WEB&pot=' + encodeURIComponent(pot), 'timedtext with PoToken');
+        if (!isCurrentVideo()) { send({ error: 'Видео сменилось во время загрузки.' }); return; }
+        if (pot) cues = await fetchTrack(cleanTrackUrl(webTrack.baseUrl) + '&fmt=srt&c=WEB&pot=' + encodeURIComponent(pot), 'timedtext with PoToken');
       }
     }
 
     // Last resort: let YouTube render its own transcript and read that panel.
-    if (!plainText && !isCurrentVideo()) { send({ error: 'The YouTube video changed during extraction.' }); return; }
-    if (!plainText) {
+    if (!cues.length && !isCurrentVideo()) { send({ error: 'Видео сменилось во время загрузки.' }); return; }
+    if (!cues.length) {
       try {
-        plainText = await readTranscriptFromPage(20);
+        cues = await readTranscriptFromPage(20);
       } catch (e) {
         log('page transcript: failed: ' + (e && e.message));
       }
     }
 
-    if (!plainText) {
+    if (!cues.length) {
       if (!captionTracks || captionTracks.length === 0) {
-        send({ error: 'No captions available for this video' });
+        send({ error: 'У этого видео нет субтитров' });
       } else {
-        send({ error: 'YouTube returned empty subtitles' });
+        send({ error: 'YouTube вернул пустые субтитры' });
       }
       return;
     }
 
-    var markdown = '# ' + title + '\n\n' + plainText;
+    var settings = {};
+    try { settings = await chrome.storage.sync.get('cpdownYtTimestamps'); } catch (_) {}
+    var chapters = chaptersFromDescription(videoDetails && videoDetails.shortDescription);
+    log('chapters: ' + chapters.length);
+    var markdown = '# ' + title + '\n\n' + (settings.cpdownYtTimestamps === false ? plainCues(cues) : timedCues(cues, chapters));
+    var details = (playerResponse.microformat && playerResponse.microformat.playerMicroformatRenderer) || {};
+    var meta = {
+      title: title,
+      url: actualVideoId ? 'https://www.youtube.com/watch?v=' + actualVideoId : location.href,
+      author: (videoDetails && videoDetails.author) || details.ownerChannelName || '',
+      date: details.publishDate || details.uploadDate || ''
+    };
     // Rough token estimate: ~4 chars per token
     var tokenCount = Math.ceil(markdown.length / 4);
     log('done, ' + markdown.length + ' chars');
-    send({ markdown: markdown, title: title, tokenCount: tokenCount, videoId: actualVideoId });
+    send({ markdown: markdown, title: title, meta: meta, tokenCount: tokenCount, videoId: actualVideoId });
   } catch (e) {
     log('unexpected error: ' + (e && e.message));
-    send({ error: (e && e.message) || 'Unknown error extracting transcript' });
-  }
-
-  function srtToText(srtText) {
-    var lines = srtText.split('\n');
-    var textLines = [];
-    for (var i = 0; i < lines.length; i++) {
-      var trimmed = lines[i].trim();
-      if (!trimmed || /^\d+$/.test(trimmed) || trimmed.indexOf('-->') !== -1) {
-        continue;
-      }
-      textLines.push(trimmed);
-    }
-    return textLines.join('\n');
+    send({ error: (e && e.message) || 'Неизвестная ошибка при загрузке субтитров' });
   }
 
   function parseSrt(srtText) {
-    if (!/\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{2}:\d{2}:\d{2}[,.]\d{3}/.test(srtText || '')) return '';
-    return srtToText(srtText);
+    var lines = (srtText || '').split('\n');
+    var cues = [];
+    var cue = null;
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim();
+      var time = line.match(/^(\d{2,}):(\d{2}):(\d{2})[,.]\d{3}\s*-->/);
+      if (time) {
+        cue = { start: +time[1] * 3600 + +time[2] * 60 + +time[3], text: '' };
+        cues.push(cue);
+      } else if (cue && line && !(/^\d+$/.test(line) && (lines[i + 1] || '').indexOf('-->') !== -1)) {
+        cue.text += (cue.text ? '\n' : '') + line;
+      }
+    }
+    return cues.filter(function (c) { return c.text; });
+  }
+
+  // "1:02:03" -> 3723; null if this is not a time
+  function clockToSeconds(clock) {
+    var match = (clock || '').trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$/);
+    return match ? (+match[1] || 0) * 3600 + +match[2] * 60 + +match[3] : null;
+  }
+
+  function secondsToClock(seconds) {
+    var h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60, s = Math.floor(seconds) % 60;
+    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
+  }
+
+  // YouTube's own rule for chapters: at least three times in the description,
+  // in ascending order, the first one is 0:00.
+  function chaptersFromDescription(description) {
+    var chapters = [];
+    (description || '').split('\n').forEach(function (line) {
+      var match = line.match(/^[^\p{L}\d]*((?:\d+:)?\d{1,2}:\d{2})[\])]?[\s\-–—:|.]+(.+)$/u);
+      if (match) chapters.push({ start: clockToSeconds(match[1]), title: match[2].trim() });
+    });
+    var valid = chapters.length >= 3 && chapters[0].start === 0 && chapters.every(function (c, i) {
+      return !i || c.start > chapters[i - 1].start;
+    });
+    return valid ? chapters : [];
+  }
+
+  function plainCues(cues) {
+    return cues.map(function (c) { return c.text; }).join('\n');
+  }
+
+  // Joins short caption lines into paragraphs of about 30 seconds, each with
+  // one time mark: a mark on every line would waste tokens.
+  function timedCues(cues, chapters) {
+    if (cues.some(function (c) { return c.start === null; })) return plainCues(cues);
+    var blocks = [], paragraph = null, next = 0;
+    cues.forEach(function (cue) {
+      var chapter = null;
+      while (next < chapters.length && chapters[next].start <= cue.start) chapter = chapters[next++];
+      if (chapter) blocks.push('## ' + chapter.title);
+      if (chapter || !paragraph || cue.start - paragraph.start >= 30) {
+        paragraph = { start: cue.start, text: '[' + secondsToClock(cue.start) + ']' };
+        blocks.push(paragraph);
+      }
+      paragraph.text += ' ' + cue.text.replace(/\s+/g, ' ');
+    });
+    return blocks.map(function (b) { return b.text || b; }).join('\n\n');
   }
 
   async function fetchTrack(url, label) {
@@ -167,11 +224,11 @@
       var response = await fetch(url, { signal: controller.signal });
       var text = await response.text();
       log(label + ': HTTP ' + response.status + ', ' + text.length + ' chars');
-      if (!isCurrentVideo()) return '';
-      return response.ok ? parseSrt(text) : '';
+      if (!isCurrentVideo()) return [];
+      return response.ok ? parseSrt(text) : [];
     } catch (e) {
       log(label + ' failed: ' + (e && e.message));
-      return '';
+      return [];
     } finally {
       clearTimeout(timer);
     }
@@ -225,7 +282,8 @@
       if (seg && seg.snippet) {
         var text = seg.snippet.simpleText ||
           (seg.snippet.runs || []).map(function (r) { return r.text; }).join('');
-        if (text && text.trim()) segments.push(text.trim());
+        var startMs = parseInt(seg.startMs, 10);
+        if (text && text.trim()) segments.push({ start: isNaN(startMs) ? null : startMs / 1000, text: text.trim() });
       }
     });
     return segments;
@@ -236,28 +294,33 @@
     // YouTube keeps hidden panels in the page; prefer the one that is shown.
     var panel = getTranscriptPanel();
     var root = isPanelVisible(panel) && panel.querySelector(SEGMENTS) ? panel : document;
+    function add(row, text) {
+      var stamp = row && row.querySelector('[class*="imestamp"]');
+      text = (text || '').replace(/\s+/g, ' ').trim();
+      if (text) lines.push({ start: clockToSeconds(stamp && stamp.textContent), text: text });
+    }
     var old = root.querySelectorAll('ytd-transcript-segment-renderer .segment-text');
-    for (var i = 0; i < old.length; i++) lines.push(old[i].textContent || '');
+    for (var i = 0; i < old.length; i++) add(old[i].closest('ytd-transcript-segment-renderer'), old[i].textContent);
     var items = root.querySelectorAll('transcript-segment-view-model');
     for (var j = 0; j < items.length; j++) {
       var textNode = items[j].querySelector('.ytAttributedStringHost, .yt-core-attributed-string, span[role="text"]');
-      if (textNode) { lines.push(textNode.textContent || ''); continue; }
+      if (textNode) { add(items[j], textNode.textContent); continue; }
       // Unknown markup: take everything except the timestamp.
       var copy = items[j].cloneNode(true);
       var stamps = copy.querySelectorAll('[class*="imestamp"]');
       for (var k = 0; k < stamps.length; k++) stamps[k].remove();
-      lines.push(copy.textContent || '');
+      add(items[j], copy.textContent);
     }
-    return lines.map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+    return lines;
   }
 
   // Use the native transcript panel only as a last resort. Do not toggle it if
   // the user already has it open, and close it again if we opened it ourselves.
   async function readTranscriptFromPage(maxPolls) {
-    if (!isCurrentVideo()) return '';
+    if (!isCurrentVideo()) return [];
     var button = findTranscriptButton();
     // Segments may stay in a hidden panel, possibly from the previous video.
-    var leftovers = transcriptLinesFromDom().join('\n');
+    var leftovers = plainCues(transcriptLinesFromDom());
     var isOpen = isPanelVisible(getTranscriptPanel()) || !!(button && (
       button.getAttribute('aria-expanded') === 'true' ||
       button.getAttribute('aria-pressed') === 'true' ||
@@ -265,7 +328,7 @@
     ));
     if (!isOpen && !button) {
       log('page transcript: button not found');
-      return '';
+      return [];
     }
     var openedByUs = !isOpen;
     var userChanged = false;
@@ -281,7 +344,7 @@
       window.postMessage({ type: 'CPDOWN_CLEAR_PAGE_TRANSCRIPT' }, '*');
       button.click();
     }
-    var lastCount = -1, lines = [], result = '';
+    var lastCount = -1, lines = [], result = null;
     try {
       for (var i = 0; i < maxPolls; i++) {
         await new Promise(function (resolve) { setTimeout(resolve, 300); });
@@ -291,15 +354,15 @@
           var segments = [];
           try { segments = segmentsFromResponse(JSON.parse(captured)); } catch (_) {}
           log('page transcript: caught page response, ' + captured.length + ' chars, ' + segments.length + ' segments');
-          if (segments.length) { result = segments.join('\n'); break; }
+          if (segments.length) { result = segments; break; }
         }
         lines = transcriptLinesFromDom();
         // Give the panel time to replace leftovers; the same text later is a real answer.
-        if (openedByUs && leftovers && i < 10 && lines.join('\n') === leftovers) continue;
+        if (openedByUs && leftovers && i < 10 && plainCues(lines) === leftovers) continue;
         if (lines.length > 0 && lines.length === lastCount) break;
         lastCount = lines.length;
       }
-      if (!result) result = lines.join('\n');
+      if (!result) result = lines;
     } finally {
       document.removeEventListener('click', onUserClick, true);
       if (openedByUs && !userChanged && isSameVideo()) closeTranscriptPanel(button);

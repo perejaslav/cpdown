@@ -62,6 +62,17 @@
     button._flashTimer = setTimeout(function () { button.textContent = button._label; }, ms || 2000);
   }
 
+  function saveFile(markdown, name) {
+    var safeName = name.replace(/[/\\?%*:|"<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'cpdown';
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown' }));
+    a.download = safeName + '.md';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(a.href);
+  }
+
   function showOverlay(payload) {
     var isError = !!payload.error;
     var markdown = payload.markdown;
@@ -132,8 +143,8 @@
         });
       };
 
-      // "Copy for AI": picks a prompt template and copies prompt + markdown
-      var aiBtn = el('button', 'btn primary', 'Copy for AI ▾');
+      // "Для ИИ": picks a prompt template and copies prompt + markdown
+      var aiBtn = el('button', 'btn primary', 'Для ИИ ▾');
       aiBtn.type = 'button';
       aiBtn.setAttribute('aria-expanded', 'false');
       aiBtn.onclick = function () {
@@ -145,24 +156,21 @@
       var saveBtn = el('button', 'btn', 'Сохранить .md');
       saveBtn.type = 'button';
       saveBtn.onclick = function () {
-        var safeName = (title || 'transcript')
-          .replace(/[/\\?%*:|"<>]/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim()
-          .slice(0, 120) || 'transcript';
-        var blob = new Blob([markdown], { type: 'text/markdown' });
-        var a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = safeName + '.md';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(a.href);
+        // A file never needs the ``` wrapper, and it would break the YAML header
+        saveFile(payload.fileMarkdown || markdown, title || 'transcript');
       };
 
       btns.appendChild(copyBtn);
       btns.appendChild(aiBtn);
       btns.appendChild(saveBtn);
+
+      if (payload.selectionMarkdown) {
+        var selBtn = el('button', 'btn', 'Сохранить выделение');
+        selBtn.type = 'button';
+        selBtn.title = 'Сохранить в .md только выделенный текст';
+        selBtn.onclick = function () { saveFile(payload.selectionMarkdown, (title || 'page') + ' - выделение'); };
+        btns.appendChild(selBtn);
+      }
     }
 
     shadow.appendChild(toast);
@@ -329,36 +337,130 @@
     else showOverlay(payload);
   }
 
+  // ---------- source header ----------
+  function cleanUrl(href) {
+    try {
+      var url = new URL(href);
+      Array.from(url.searchParams.keys()).forEach(function (key) {
+        if (/^(utm_.+|fbclid|gclid|yclid|igshid)$/i.test(key)) url.searchParams.delete(key);
+      });
+      return url.href.replace(/#?:~:text=.*$/, '');
+    } catch (_) {
+      return href || '';
+    }
+  }
+
+  // Author and date from the page's own metadata: meta tags first, then JSON-LD.
+  function pageMeta() {
+    function meta(selector) {
+      var node = document.querySelector(selector);
+      return node ? (node.getAttribute('content') || '').trim() : '';
+    }
+    var author = meta('meta[name="author"]') || meta('meta[property="article:author"]');
+    var date = meta('meta[property="article:published_time"]') || meta('meta[itemprop="datePublished"]');
+    document.querySelectorAll('script[type="application/ld+json"]').forEach(function (script) {
+      if (author && date) return;
+      try {
+        var data = JSON.parse(script.textContent);
+        [].concat((data && data['@graph']) || data).forEach(function (item) {
+          if (!item || !item.datePublished) return;
+          if (!date) date = String(item.datePublished);
+          if (!author) {
+            author = [].concat(item.author || []).map(function (a) {
+              return typeof a === 'string' ? a : (a && typeof a.name === 'string' ? a.name : '');
+            }).filter(Boolean).join(', ');
+          }
+        });
+      } catch (_) {}
+    });
+    var host = location.hostname.replace(/^www\./, '');
+    var handle = /^(x|twitter)\.com$/.test(host) && location.pathname.match(/^\/([^/]+)\/(status|article)\//);
+    if (handle && handle[1] !== 'i') author = '@' + handle[1];
+    return { title: document.title, url: location.href, author: author, date: date };
+  }
+
+  // format: 'text' (lines under the title), 'yaml' (Obsidian properties) or 'none'
+  function addSource(markdown, meta, format) {
+    if (format === 'none') return markdown;
+    var line = function (value) { return String(value || '').replace(/\s+/g, ' ').trim(); };
+    var url = cleanUrl(meta.url);
+    var author = /^https?:/i.test(line(meta.author)) ? '' : line(meta.author);
+    var date = (String(meta.date || '').match(/^\d{4}-\d{2}-\d{2}/) || [''])[0];
+    if (format === 'yaml') {
+      // A JSON string is also a valid YAML string
+      return ['---', 'title: ' + JSON.stringify(line(meta.title)), 'source: ' + JSON.stringify(url)]
+        .concat(author ? 'author: ' + JSON.stringify(author) : [], date ? 'published: ' + date : [], '---')
+        .join('\n') + '\n\n' + markdown;
+    }
+    var header = ['- **Источник:** ' + url]
+      .concat(author ? '- **Автор:** ' + author : [], date ? '- **Дата:** ' + date : []).join('\n');
+    var heading = markdown.match(/^\s*(?:# [^\n]*|[^\n]+\n=+[ \t]*)(?:\n|$)/);
+    if (!heading) return header + '\n\n' + markdown;
+    return heading[0].trim() + '\n\n' + header + '\n\n' + markdown.slice(heading[0].length).replace(/^\n+/, '');
+  }
+
+  // The outer fence must be longer than any fence inside the text
+  function wrapInFence(markdown) {
+    var longest = (markdown.match(/`{3,}/g) || []).reduce(function (max, run) { return Math.max(max, run.length); }, 2);
+    var fence = '`'.repeat(longest + 1);
+    return fence + 'md\n' + markdown + '\n' + fence;
+  }
+
+  // Used by the X.com context menu (background-xcom.js)
+  window.__cpdownWithSource = function (markdown, meta) {
+    return chrome.storage.sync.get('cpdownSourceFormat').then(function (data) {
+      return addSource(markdown, meta, data.cpdownSourceFormat);
+    }, function () { return addSource(markdown, meta); });
+  };
+
+  function prepare(payload, settings) {
+    var original = payload.markdown || '';
+    var markdown = original;
+    if (payload.kind === 'page') {
+      if (settings.cpdownCleanupEnabled !== false) {
+        var phrases = Array.isArray(settings.cpdownCleanupPhrases) ? settings.cpdownCleanupPhrases : DEFAULT_CLEANUP_PHRASES;
+        var result = cleanupMarkdown(markdown, phrases);
+        if (result.removed) {
+          markdown = result.markdown;
+          payload.removedLines = result.removed;
+        }
+      }
+    }
+    var meta = payload.meta || pageMeta();
+    markdown = addSource(markdown, meta, settings.cpdownSourceFormat);
+    if (payload.selectionMarkdown) {
+      payload.selectionMarkdown = addSource(payload.selectionMarkdown, meta, settings.cpdownSourceFormat);
+    }
+    payload.fileMarkdown = markdown;
+    payload.markdown = payload.wrap ? wrapInFence(markdown) : markdown;
+    payload.tokenCount = Math.round((payload.tokenCount || Math.ceil(original.length / 4)) *
+      payload.markdown.length / Math.max(1, original.length));
+    return payload;
+  }
+
   // Used by content.js (toolbar button / shortcut) and background.js (selection menu)
   window.__cpdownShowOverlay = function (payload) {
-    if (payload.kind !== 'page') {
+    if (payload.error) {
       showOverlay(payload);
       return;
     }
+    if (payload.kind === 'page') {
+      // Left by save-selection.js when the page was copied with text selected
+      payload.selectionMarkdown = window.__cpdownPendingSelection || '';
+      window.__cpdownPendingSelection = '';
+    }
     try {
-      chrome.storage.sync.get(['cpdownCleanupEnabled', 'cpdownCleanupPhrases'], function (data) {
-        if (data && data.cpdownCleanupEnabled === false) {
-          deliver(payload);
-          return;
-        }
-        var phrases = data && Array.isArray(data.cpdownCleanupPhrases) ? data.cpdownCleanupPhrases : DEFAULT_CLEANUP_PHRASES;
-        var result = cleanupMarkdown(payload.markdown || '', phrases);
-        if (result.removed) {
-          var ratio = result.markdown.length / Math.max(1, (payload.markdown || '').length);
-          payload.tokenCount = Math.round((payload.tokenCount || 0) * ratio);
-          payload.markdown = result.markdown;
-          payload.removedLines = result.removed;
-        }
-        deliver(payload);
+      chrome.storage.sync.get(['cpdownCleanupEnabled', 'cpdownCleanupPhrases', 'cpdownSourceFormat'], function (data) {
+        deliver(prepare(payload, data || {}));
       });
     } catch (e) {
-      deliver(payload);
+      deliver(prepare(payload, {}));
     }
   };
 
   chrome.runtime.onMessage.addListener(function (msg) {
     if (msg.type === 'SHOW_TRANSCRIPT_TOAST') {
-      showOverlay(msg.payload);
+      window.__cpdownShowOverlay(msg.payload);
     }
   });
 })();

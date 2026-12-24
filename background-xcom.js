@@ -16,7 +16,7 @@
       chrome.runtime.lastError;
       chrome.contextMenus.create({
         id: MENU_ID,
-        title: "Copy X.com Markdown",
+        title: "Скопировать X.com в Markdown",
         contexts: ["page", "selection"],
         documentUrlPatterns: ["https://x.com/*", "https://twitter.com/*"]
       });
@@ -30,7 +30,12 @@
   chrome.contextMenus.onClicked.addListener((info, tab) => {
     if (info.menuItemId !== MENU_ID || !tab?.id || !isXUrl(info.pageUrl || tab.url)) return;
 
-    runInTab(tab.id, false);
+    // The source header is built by toast-overlay.js, which old tabs may not have yet.
+    chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ["shared-config.js", "content-scripts/toast-overlay.js"]
+    }).then(() => runInTab(tab.id, false))
+      .catch((error) => console.error("[cpdown] X.com copy failed:", error));
   });
 
   // Used by the toolbar button (background.js). Returns Markdown for the redesigned
@@ -395,27 +400,19 @@
 
         const blocks = newPosts.length ? newPosts : collectBlocks();
         if (!blocks.length) {
-          showPageToast("cpdown X.com: no text blocks found", "error");
+          showPageToast("cpdown: на странице X.com не нашлось текста", "error");
           return { ok: false, error: "No text blocks found" };
         }
 
-        const author = authorFromUrl();
-        const markdown = [
-          `# ${document.title || "X.com content"}`,
-          "",
-          `**Source:** ${location.href}`,
-          author ? `**Author:** ${author}` : "",
-          "",
-          "---",
-          "",
-          blocks.join(newPosts.length ? "\n\n---\n\n" : "\n\n")
-        ].filter(Boolean).join("\n");
+        const title = document.title || "X.com";
+        const text = `# ${title}\n\n${blocks.join(newPosts.length ? "\n\n---\n\n" : "\n\n")}`;
+        const meta = { title, url: location.href, author: authorFromUrl() };
 
-        return copyMarkdown(markdown).then(() => {
-          showPageToast(`cpdown X.com: copied ${blocks.length} block(s)`);
+        return window.__cpdownWithSource(text, meta).then(copyMarkdown).then(() => {
+          showPageToast(`cpdown: скопировано с X.com, блоков: ${blocks.length}`);
           return { ok: true, blockCount: blocks.length };
         }).catch((error) => {
-          showPageToast(`cpdown X.com: copy failed (${error.message})`, "error");
+          showPageToast(`cpdown: не удалось скопировать (${error.message})`, "error");
           return { ok: false, error: error.message };
         });
       }

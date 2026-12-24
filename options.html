@@ -29,6 +29,18 @@
             <input type="checkbox" class="switch" id="opt-readability">
           </label>
           <label class="row">
+            <div><b>Источник</b><span>Адрес страницы, автор и дата в начале текста</span></div>
+            <select id="source-format">
+              <option value="text">Обычный текст</option>
+              <option value="yaml">Для Obsidian</option>
+              <option value="none">Не добавлять</option>
+            </select>
+          </label>
+          <label class="row">
+            <div><b>Таймкоды и главы YouTube</b><span>Время примерно раз в 30 секунд и названия глав из описания видео</span></div>
+            <input type="checkbox" class="switch" id="yt-timestamps">
+          </label>
+          <label class="row">
             <div><b>Обернуть в ```</b><span>Markdown окажется внутри блока кода</span></div>
             <input type="checkbox" class="switch" id="opt-backticks">
           </label>
@@ -62,7 +74,7 @@
       </section>
 
       <section>
-        <h2>Copy for AI</h2>
+        <h2>Для ИИ</h2>
         <p class="lead">Промпт добавится перед текстом. Кнопка чата копирует всё и открывает сайт, останется нажать Ctrl+V.</p>
         <div class="group">
           <div class="chips" id="sites" role="group" aria-label="Чаты в меню"></div>
