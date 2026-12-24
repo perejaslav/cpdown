@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.18.2
+
+- **Fix:** copying on a browser page no longer adds an entry to the extension's error list.
+
 ## v1.18.1
 
 - **Fix:** errors are no longer silent. If Readability or Defuddle fails, a message appears on the page. On browser pages the extension icon shows "!", with the reason in its tooltip.
