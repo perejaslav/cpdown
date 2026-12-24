@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.16.0
+
+- **New:** **GLM** button in the Copy for AI menu (opens chat.z.ai). If you changed the AI site list before, enable GLM on the options page.
+
 ## v1.15.1
 
 - **Fix:** X.com's November 2026 redesign: the toolbar button and "Copy X.com Markdown" now copy posts, replies, quotes and long articles cleanly, without counters and broken links. The old layout keeps working as before.

@@ -87,4 +87,4 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 ## 📦 Current version
 
-**v1.15.1**
+**v1.16.0**

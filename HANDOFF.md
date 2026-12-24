@@ -1,7 +1,8 @@
-# HANDOFF — cpdown 1.15.1
+# HANDOFF — cpdown 1.16.0
 
 ## Текущее состояние
-- Актуальная версия: `1.15.1`, ветка `main`, тег `v1.15.1`.
+- В работе: `1.16.0` (кнопка GLM, chat.z.ai), ветка `claude/trusting-planck-r0shnx`, в `main` ещё не влита.
+- Выпущенная версия: `1.15.1`, ветка `main`, тег `v1.15.1`.
 - Уборка репозитория: история версий вынесена из README в `CHANGELOG.md` и `CHANGELOG.ru.md`. Код расширения не менялся.
 - Старые ветки на GitHub удалены. Архивное содержимое сохранено в тегах `v1.8` и `archived/*` (`archived/xcom-markdown-1.6-alpha`, `archived/xcom-markdown-extraction`, `archived/options-redesign-1.14`). На GitHub осталась одна ветка — `main`.
 

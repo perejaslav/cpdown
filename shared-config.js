@@ -12,7 +12,8 @@
       { id: 'claude', name: 'Claude', short: 'C', color: '#c96442', url: 'https://claude.ai/new' },
       { id: 'qwen', name: 'Qwen', short: 'Q', color: '#615ced', url: 'https://chat.qwen.ai/' },
       { id: 'deepseek', name: 'DeepSeek', short: 'DS', color: '#4d6bfe', url: 'https://chat.deepseek.com/' },
-      { id: 'gemini', name: 'Gemini', short: 'G', color: '#1a73e8', url: 'https://gemini.google.com/app' }
+      { id: 'gemini', name: 'Gemini', short: 'G', color: '#1a73e8', url: 'https://gemini.google.com/app' },
+      { id: 'glm', name: 'GLM', short: 'GLM', color: '#64748b', url: 'https://chat.z.ai/' }
     ],
     cleanupPhrases: [
       'подпишитесь', 'подписывайтесь', 'подписаться на', 'читайте также', 'читать также',
