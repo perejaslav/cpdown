@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.18.1
+
+- **Fix:** errors are no longer silent. If Readability or Defuddle fails, a message appears on the page. On browser pages the extension icon shows "!", with the reason in its tooltip.
+
 ## v1.18.0
 
 - **New:** the chat buttons in the "Для ИИ" menu put the text into the chat's message box. You still press send yourself. If a site does not accept the text, it is in the clipboard for Ctrl+V. Can be switched off.
