@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.18.0
+
+- **New:** the chat buttons in the "Для ИИ" menu put the text into the chat's message box. You still press send yourself. If a site does not accept the text, it is in the clipboard for Ctrl+V. Can be switched off.
+
 ## v1.17.0
 
 - **New:** page address, author and date at the top of the copied text. Plain lines, Obsidian properties or off; tracking parameters are removed from the address.

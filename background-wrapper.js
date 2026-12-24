@@ -1,1 +1,1 @@
-importScripts("background.js", "background-xcom.js");
+importScripts("shared-config.js", "background.js", "background-xcom.js", "background-ai.js");

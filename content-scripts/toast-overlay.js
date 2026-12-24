@@ -200,16 +200,17 @@
   function loadPromptTemplates(callback) {
     var allIds = AI_SITES.map(function (site) { return site.id; });
     try {
-      chrome.storage.sync.get(['cpdownPromptTemplates', 'cpdownAiSites'], function (data) {
+      chrome.storage.sync.get(['cpdownPromptTemplates', 'cpdownAiSites', 'cpdownAutoPaste'], function (data) {
         var list = data && data.cpdownPromptTemplates;
         var ids = data && Array.isArray(data.cpdownAiSites) ? data.cpdownAiSites : allIds;
         callback(
           Array.isArray(list) && list.length ? list : DEFAULT_PROMPT_TEMPLATES,
-          AI_SITES.filter(function (site) { return ids.indexOf(site.id) !== -1; })
+          AI_SITES.filter(function (site) { return ids.indexOf(site.id) !== -1; }),
+          !(data && data.cpdownAutoPaste === false)
         );
       });
     } catch (e) {
-      callback(DEFAULT_PROMPT_TEMPLATES, AI_SITES);
+      callback(DEFAULT_PROMPT_TEMPLATES, AI_SITES, false);
     }
   }
 
@@ -226,10 +227,10 @@
       closePromptMenu(toast);
       return;
     }
-    loadPromptTemplates(function (templates, sites) {
+    loadPromptTemplates(function (templates, sites, autoPaste) {
       var menu = el('div', 'menu');
       menu.appendChild(el('div', 'hint', sites.length
-        ? 'Название копирует, значок копирует и открывает чат'
+        ? (autoPaste ? 'Название копирует, значок вставляет в чат' : 'Название копирует, значок копирует и открывает чат')
         : 'Выберите промпт'));
 
       templates.forEach(function (template) {
@@ -244,7 +245,7 @@
           var siteBtn = el('button', 'site', site.short);
           siteBtn.type = 'button';
           siteBtn.style.background = site.color;
-          siteBtn.title = 'Скопировать и открыть ' + site.name;
+          siteBtn.title = (autoPaste ? 'Вставить в ' : 'Скопировать и открыть ') + site.name;
           siteBtn.setAttribute('aria-label', siteBtn.title);
           siteBtn.onclick = function () { copyWithPrompt(template, site); };
           row.appendChild(siteBtn);
@@ -252,16 +253,20 @@
         menu.appendChild(row);
       });
 
-      // Copies prompt + markdown; with a site, also opens it in a new tab (paste with Ctrl+V)
+      // Copies prompt + markdown; with a site, background-ai.js also opens it and pastes the text
       function copyWithPrompt(template, site) {
         closePromptMenu(toast);
-        // Open the tab synchronously inside the click so the popup blocker allows it
-        if (site) window.open(site.url, '_blank', 'noopener');
         var text = (template.text ? template.text.trim() + '\n\n' : '') + markdown;
+        // Copy first: a page that lost focus to the new tab may not write to the clipboard
         navigator.clipboard.writeText(text).then(function () {
-          flashLabel(anchor, site ? 'Скопировано, вставьте Ctrl+V' : 'Скопировано!', site ? 4000 : 2000);
+          flashLabel(anchor, site && !autoPaste ? 'Скопировано, вставьте Ctrl+V' : 'Скопировано!', site ? 4000 : 2000);
+        }, function () {
+          flashLabel(anchor, 'Не скопировалось');
+        }).then(function () {
+          if (site) return chrome.runtime.sendMessage({ type: 'OPEN_AI_CHAT', siteId: site.id, text: text, paste: autoPaste });
         }).catch(function () {
-          flashLabel(anchor, 'Не получилось');
+          // The extension was reloaded, so this page can no longer reach it
+          window.open(site.url, '_blank', 'noopener');
         });
         clearTimeout(toast._autoTimer);
         toast._autoTimer = setTimeout(function () { closeToast(toast); }, 15000);

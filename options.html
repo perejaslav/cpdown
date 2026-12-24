@@ -75,7 +75,13 @@
 
       <section>
         <h2>Для ИИ</h2>
-        <p class="lead">Промпт добавится перед текстом. Кнопка чата копирует всё и открывает сайт, останется нажать Ctrl+V.</p>
+        <p class="lead">Промпт добавится перед текстом. Кнопка чата откроет сайт с готовым сообщением, отправляете его вы сами.</p>
+        <div class="group">
+          <label class="row">
+            <div><b>Вставлять текст в чат</b><span>Если выключить или сайт не примет текст, останется нажать Ctrl+V</span></div>
+            <input type="checkbox" class="switch" id="auto-paste">
+          </label>
+        </div>
         <div class="group">
           <div class="chips" id="sites" role="group" aria-label="Чаты в меню"></div>
         </div>

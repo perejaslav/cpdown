@@ -113,6 +113,10 @@
   };
 
   // ---------- AI sites ----------
+  var pasteBox = $('auto-paste');
+  storage.get('cpdownAutoPaste', function (data) { pasteBox.checked = data.cpdownAutoPaste !== false; });
+  pasteBox.onchange = function () { save({ cpdownAutoPaste: pasteBox.checked }); };
+
   var sitesBox = $('sites');
   AI_SITES.forEach(function (site) {
     var chip = document.createElement('button');

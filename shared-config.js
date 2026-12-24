@@ -7,12 +7,13 @@
       { name: 'Статья на русском', text: 'Преобразуй этот транскрипт в связную статью на русском языке. Сохрани все факты без исключения: цифры, даты, имена, названия, примеры, аргументы и выводы. Ничего не сокращай и не обобщай до потери деталей, ничего не добавляй от себя. Убери только слова-паразиты, повторы и оговорки. Раздели текст на логичные разделы с подзаголовками.' },
       { name: 'Перевод на русский', text: 'Переведи этот текст на русский язык, сохранив смысл и структуру.' }
     ],
+    // input: the chat's message box, used for auto-paste (content-scripts/ai-paste.js)
     aiSites: [
-      { id: 'chatgpt', name: 'ChatGPT', short: 'GPT', color: '#10a37f', url: 'https://chatgpt.com/' },
-      { id: 'claude', name: 'Claude', short: 'C', color: '#c96442', url: 'https://claude.ai/new' },
+      { id: 'chatgpt', name: 'ChatGPT', short: 'GPT', color: '#10a37f', url: 'https://chatgpt.com/', input: '#prompt-textarea[contenteditable="true"]' },
+      { id: 'claude', name: 'Claude', short: 'C', color: '#c96442', url: 'https://claude.ai/new', input: '.ProseMirror[contenteditable="true"]' },
       { id: 'qwen', name: 'Qwen', short: 'Q', color: '#615ced', url: 'https://chat.qwen.ai/' },
       { id: 'deepseek', name: 'DeepSeek', short: 'DS', color: '#4d6bfe', url: 'https://chat.deepseek.com/' },
-      { id: 'gemini', name: 'Gemini', short: 'G', color: '#1a73e8', url: 'https://gemini.google.com/app' },
+      { id: 'gemini', name: 'Gemini', short: 'G', color: '#1a73e8', url: 'https://gemini.google.com/app', input: 'rich-textarea .ql-editor' },
       { id: 'glm', name: 'GLM', short: 'GLM', color: '#64748b', url: 'https://chat.z.ai/' }
     ],
     cleanupPhrases: [

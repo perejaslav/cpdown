@@ -17,6 +17,7 @@
 - 💾 **Save as `.md`** — download extracted content as a Markdown file where supported by the current flow
 - 🔗 **Source header** — page address, author and date; plain text or Obsidian properties
 - ⏱️ **YouTube time marks and chapters** — a time mark about every 30 seconds, chapters from the description
+- 🤖 **Send to AI** — pick a prompt and a chat; the text is placed in the message box, you press send
 - 🔢 **Token count** — transcript toasts show estimated token count
 - ✅ **Unified toast UI** — toolbar and context-menu flows use matching toast-style feedback
 
@@ -89,4 +90,4 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 ## 📦 Current version
 
-**v1.17.0**
+**v1.18.0**
