@@ -38,8 +38,8 @@
       .catch((error) => console.error("[cpdown] X.com copy failed:", error));
   });
 
-  // Used by the toolbar button (background.js). Returns Markdown for the redesigned
-  // X, or "" so that the usual page parser handles everything else.
+  // Used by the toolbar button (background.js). Returns Markdown for a post with its
+  // replies and for the redesigned X, or "" so that the usual page parser handles everything else.
   self.cpdownExtractX = async (tabId, url) => {
     if (!isXUrl(url)) return "";
     try {
@@ -55,7 +55,7 @@
     return chrome.scripting.executeScript({
       target: { tabId },
       args: [extractOnly],
-      func: (extractOnly) => {
+      func: async (extractOnly) => {
         const UI_LINE_PATTERNS = [
           /^(reply|replies|repost|reposts|quote|quotes|like|likes|view|views|share|bookmark|bookmarks)$/i,
           /^(follow|following|subscribe|subscribed|sign in|log in|create account|show more|show this thread)$/i,
@@ -323,9 +323,11 @@
           return content ? [postHeader(post, statusOf(post)), content].filter(Boolean).join("\n\n") : "";
         }
 
-        // Posts in page order. Empty on the old layout, which has its own code path.
+        // Posts in page order, and whether the end of the replies is on the page.
+        // Empty on the old layout, which has its own code path.
         function collectNewPosts() {
-          if (document.querySelector(POST_TEXT_LEGACY)) return [];
+          if (document.querySelector(POST_TEXT_LEGACY)) return { posts: [], end: false };
+          let end = false;
           const root = document.querySelector("main") || document.body;
           let posts = Array.from(root.querySelectorAll("article"))
             .filter((post) => !post.parentElement.closest(`article, ${EMBEDDED}`));
@@ -335,23 +337,149 @@
             const items = list ? Array.from(list.children) : [];
             const first = items.findIndex((item) => item.querySelector("article"));
             const stop = items.findIndex((item, index) => index > first && !item.querySelector("article") && item.querySelector("h2"));
-            if (stop !== -1) posts = posts.filter((post) => !items.slice(stop).some((item) => item.contains(post)));
+            end = stop !== -1;
+            if (end) posts = posts.filter((post) => !items.slice(stop).some((item) => item.contains(post)));
           }
           const seen = new Set();
           const blocks = [];
           for (const post of posts) {
             const markdown = postMarkdown(post);
-            const key = statusOf(post)?.id || markdown;
-            if (!markdown || seen.has(key)) continue;
-            seen.add(key);
-            blocks.push(markdown);
+            const id = statusOf(post)?.id || markdown;
+            if (!markdown || seen.has(id)) continue;
+            seen.add(id);
+            blocks.push({ id, markdown });
           }
           // A server-rendered long read may still sit outside its post.
           const body = document.querySelector("[data-article-body-html]");
           if (body && !Array.from(document.querySelectorAll("[data-article-body-html]")).some((element) => posts.some((post) => post.contains(element)))) {
-            blocks.unshift(articleMarkdown(document));
+            const markdown = articleMarkdown(document);
+            if (markdown) blocks.unshift({ id: "article", markdown });
           }
-          return blocks.filter(Boolean);
+          return { posts: blocks, end };
+        }
+
+        // --- Old layout (data-testid attributes), post page with replies ---
+        // Nothing here may depend on visible labels: they change with the language of X.
+
+        const LEGACY_POST = 'article[data-testid="tweet"]';
+
+        function legacyPostMarkdown(post, link) {
+          const [, handle, id] = link.getAttribute("href").match(STATUS_PATH);
+          const quote = Array.from(post.querySelectorAll('div[role="link"]'))
+            .find((element) => element.querySelector('[data-testid="User-Name"]'));
+          const body = (root) => {
+            const mine = (selector) => Array.from(root.querySelectorAll(selector))
+              .filter((element) => root === quote || !quote?.contains(element));
+            const text = mine('[data-testid="tweetText"]')[0];
+            return [
+              text && richText(text),
+              ...mine('[data-testid="tweetPhoto"] img[src*="/media/"]').map(imageMarkdown)
+            ].filter(Boolean).join("\n\n");
+          };
+          const url = `https://x.com/${handle}/status/${id}`;
+          const parts = [body(post)];
+          // X cut a long text here; the rest is not on the page.
+          const more = Array.from(post.querySelectorAll('[data-testid="tweet-text-show-more-link"]'));
+          if (more.some((element) => !quote?.contains(element))) parts.push(`[… полный текст](${url})`);
+          if (quote) {
+            const [name, quotedHandle] = userName(quote);
+            const quoted = [name && `**${name}** ${quotedHandle}`.trim(), body(quote)].filter(Boolean).join("\n\n");
+            parts.push(quoted.split("\n").map((line) => `> ${line}`.trimEnd()).join("\n"));
+          }
+          const content = parts.filter(Boolean).join("\n\n");
+          if (!content) return "";
+          const [name] = userName(post);
+          const author = name ? `**${name}** @${handle}` : `**@${handle}**`;
+          return `${author} · [${dateFromId(id) || "link"}](${url})\n\n${content}`;
+        }
+
+        // The block reads "Name@handle·4h".
+        function userName(root) {
+          const block = root.querySelector('[data-testid="User-Name"]')?.cloneNode(true);
+          if (!block) return ["", ""];
+          block.querySelectorAll("img").forEach((img) => img.replaceWith(img.getAttribute("alt") || ""));
+          const handle = Array.from(block.querySelectorAll("span"))
+            .map((span) => span.textContent.trim()).find((text) => /^@\w{1,15}$/.test(text)) || "";
+          const text = block.textContent;
+          return [normalizeSpaces(handle ? text.slice(0, text.lastIndexOf(handle)) : ""), handle];
+        }
+
+        function collectLegacyPosts() {
+          const root = document.querySelector('[data-testid="primaryColumn"]') || document.querySelector("main") || document.body;
+          const top = (element) => element.getBoundingClientRect().top;
+          // A heading in the list starts "Discover more".
+          const heading = Array.from(root.querySelectorAll('[data-testid="cellInnerDiv"]'))
+            .filter((cell) => cell.querySelector("h2") && !cell.querySelector("article"))
+            .sort((a, b) => top(a) - top(b))[0];
+          const posts = Array.from(root.querySelectorAll(LEGACY_POST))
+            .filter((post) => !heading || top(post) < top(heading))
+            .sort((a, b) => top(a) - top(b))
+            .map((post) => {
+              // Ads have no time link, so they drop out here.
+              const link = Array.from(post.querySelectorAll("a[href] time")).map((time) => time.closest("a"))
+                .find((a) => STATUS_PATH.test(a.getAttribute("href")));
+              return link && { id: link.getAttribute("href").match(STATUS_PATH)[2], markdown: legacyPostMarkdown(post, link) };
+            })
+            .filter((post) => post && post.markdown);
+          return { posts, end: !!heading };
+        }
+
+        // X keeps only the posts near the screen in the page and loads replies on
+        // scroll, so walk down the page, then put it back where it was.
+        async function collectThread(collect) {
+          const LIMIT_MS = 20000;
+          const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+          const startY = window.scrollY;
+          const started = Date.now();
+          const found = new Map();
+          let complete = false;
+          let idle = 0;
+          const notice = setTimeout(() => showPageToast("cpdown: собираю комментарии…", "success", LIMIT_MS + 5000), 700);
+          try {
+            if (startY > 0) {
+              window.scrollTo({ top: 0, behavior: "instant" });
+              await wait(400);
+            }
+            while (true) {
+              const before = found.size;
+              const { posts, end } = collect();
+              posts.forEach((post) => { if (!found.has(post.id)) found.set(post.id, post.markdown); });
+              if (end) { complete = true; break; }
+              const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4;
+              idle = atBottom && found.size === before ? idle + 1 : 0;
+              if (idle >= 5) { complete = true; break; }
+              if (Date.now() - started > LIMIT_MS) break;
+              window.scrollBy({ top: window.innerHeight * 0.8, behavior: "instant" });
+              await wait(400);
+            }
+          } finally {
+            clearTimeout(notice);
+            document.getElementById("cpdown-xcom-toast")?.remove();
+            window.scrollTo({ top: startY, behavior: "instant" });
+          }
+          return { posts: Array.from(found, ([id, markdown]) => ({ id, markdown })), complete };
+        }
+
+        function joinPosts({ posts, complete }) {
+          const focal = posts.findIndex((post) => post.id === location.pathname.match(/\/status\/(\d+)/)?.[1]);
+          const replies = posts.length - focal - 1;
+          const heading = `## Комментарии (${replies}${complete ? "" : ", загрузились не все"})`;
+          return posts.map((post, index) => {
+            if (index === 0) return post.markdown;
+            return (focal !== -1 && index === focal + 1 ? `\n\n${heading}\n\n` : "\n\n---\n\n") + post.markdown;
+          }).join("");
+        }
+
+        function collectPosts() {
+          const isLegacy = !!document.querySelector(LEGACY_POST);
+          const isArticle = !!document.querySelector('[data-testid="twitterArticleRichTextView"]');
+          if (!/\/status\/\d+\/?$/.test(location.pathname) || (isLegacy && isArticle)) {
+            return { posts: collectNewPosts().posts, complete: true };
+          }
+          // A second click while the page is scrolling waits for the first one.
+          window.__cpdownXThread ||= collectThread(isLegacy ? collectLegacyPosts : collectNewPosts)
+            .finally(() => { window.__cpdownXThread = null; });
+          return window.__cpdownXThread;
         }
 
         function authorFromUrl() {
@@ -359,7 +487,7 @@
           return first && !["home", "explore", "notifications", "messages", "i", "settings", "search"].includes(first) ? `@${first}` : "";
         }
 
-        function showPageToast(message, type = "success") {
+        function showPageToast(message, type = "success", ms = 4500) {
           const id = "cpdown-xcom-toast";
           document.getElementById(id)?.remove();
           const isDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
@@ -375,7 +503,7 @@
             "box-shadow:0 8px 30px rgba(0,0,0,.22)", `background:${bg}`, "color:#fff"
           ].join(";");
           document.documentElement.appendChild(toast);
-          setTimeout(() => toast.remove(), 4500);
+          setTimeout(() => toast.remove(), ms);
         }
 
         function fallbackCopy(text) {
@@ -395,17 +523,18 @@
           return fallbackCopy(text);
         }
 
-        const newPosts = collectNewPosts();
-        if (extractOnly) return { markdown: newPosts.join("\n\n---\n\n") };
+        const collected = await collectPosts();
+        const markdown = joinPosts(collected);
+        if (extractOnly) return { markdown };
 
-        const blocks = newPosts.length ? newPosts : collectBlocks();
+        const blocks = markdown ? collected.posts : collectBlocks();
         if (!blocks.length) {
           showPageToast("cpdown: на странице X.com не нашлось текста", "error");
           return { ok: false, error: "No text blocks found" };
         }
 
         const title = document.title || "X.com";
-        const text = `# ${title}\n\n${blocks.join(newPosts.length ? "\n\n---\n\n" : "\n\n")}`;
+        const text = `# ${title}\n\n${markdown || blocks.join("\n\n")}`;
         const meta = { title, url: location.href, author: authorFromUrl() };
 
         return window.__cpdownWithSource(text, meta).then(copyMarkdown).then(() => {

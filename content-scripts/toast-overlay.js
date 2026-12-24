@@ -422,7 +422,9 @@
     var original = payload.markdown || '';
     var markdown = original;
     if (payload.kind === 'page') {
-      if (settings.cpdownCleanupEnabled !== false) {
+      // On X.com a short line like "Реклама..." is somebody's post, not junk
+      var isX = /(^|\.)(x|twitter)\.com$/.test(location.hostname);
+      if (settings.cpdownCleanupEnabled !== false && !isX) {
         var phrases = Array.isArray(settings.cpdownCleanupPhrases) ? settings.cpdownCleanupPhrases : DEFAULT_CLEANUP_PHRASES;
         var result = cleanupMarkdown(markdown, phrases);
         if (result.removed) {

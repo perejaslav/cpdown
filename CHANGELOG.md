@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.19.0
+
+- **New:** on an X.com post page, the post is copied together with its replies. The page scrolls by itself (up to 20 seconds) and returns to where it was. Ads and "Discover more" are left out.
+- **Fix:** when X.com was not in English, only the first post was copied.
+
 ## v1.18.2
 
 - **Fix:** copying on a browser page no longer adds an entry to the extension's error list.

@@ -43,6 +43,8 @@
 
 This flow reads the already-open browser page. It does **not** use the official X API and does **not** require any paid external API.
 
+On a post page, replies are copied too: the page scrolls by itself for up to 20 seconds. Collapsed branches ("Show replies") are not opened, so open them first if you need them.
+
 Current limitation: code-heavy X.com articles may not preserve perfect code indentation. The v1.6 extractor keeps the most readable baseline from the alpha tests, but further code-block fidelity improvements are deferred to a later version.
 
 ### Copy YouTube subtitles from the current video
